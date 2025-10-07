@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Estudiantes de Alcorcón - Cadete B · Estadísticas</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;line-height:1.4}
+    body{margin:0;padding:20px;background:#f6f7fb;color:#111}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:#2b6cb0;color:white;border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:#2b6cb0;border:1px solid #cbd5e1}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px;margin-top:18px}
+    .card{background:white;padding:12px;border-radius:10px;box-shadow:0 6px 20px rgba(16,24,40,0.06)}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:6px 8px;text-align:left;border-bottom:1px solid #eef2f7}
+    th{background:#f8fafc;font-weight:600}
+    .actions button{margin-right:6px}
+    .small{font-size:13px;color:#374151}
+    .keeper-badge{display:inline-block;background:#111827;color:white;padding:2px 6px;border-radius:999px;font-size:12px}
+    footer{margin-top:18px;font-size:13px;color:#475569}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Estudiantes de Alcorcón — Cadete B · Estadísticas</h1>
+      <div class="small">Registra minutos, goles, asistencias y tarjetas. Porteros: minutos, goles encajados y porterías a cero.</div>
+    </div>
+    <div class="controls">
+      <button id="exportCsv">Exportar CSV</button>
+      <button id="resetAll" class="ghost">Restablecer todo</button>
+      <button id="saveLocal" class="ghost">Guardar ahora</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h3>Jugadores de campo</h3>
+      <table id="playersTable">
+        <thead>
+          <tr>
+            <th>Jugador</th>
+            <th>Minutos</th>
+            <th>Goles</th>
+            <th>Asistencias</th>
+            <th>Amarillas</th>
+            <th>Rojas</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <aside class="card">
+      <h3>Porteros</h3>
+      <table id="keepersTable">
+        <thead>
+          <tr>
+            <th>Portero</th>
+            <th>Minutos</th>
+            <th>Goles encajados</th>
+            <th>Porterías a 0</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <hr style="margin:12px 0">
+      <div class="small">Sugerencias rápidas:</div>
+      <ul class="small">
+        <li>Haz clic en + / - para ajustar valores.</li>
+        <li>Usa "Exportar CSV" para descargar las estadísticas.</li>
+        <li>Los datos se guardan en tu navegador (localStorage).</li>
+      </ul>
+    </aside>
+  </main>
+
+  <footer class="small">Creado para: Estudiantes de Alcorcón · Cadete B</footer>
+
+  <script>
+    // Jugadores de campo
+    const fieldPlayers = [
+      'XAVI','ISAAC','GUILLERMO','GUILLAMÓN','IVAN','PABLO','DELGADO','KUBA','LOZANO','DANI','BRUNO','DONAIRE','MONTORO','ENEKO','RAUL','JOE','MERCADO','SALIM'
+    ];
+
+    // Porteros
+    const keepers = ['JUAN','ALEXANDER'];
+
+    const defaultData = () => ({
+      players: Object.fromEntries(fieldPlayers.map(p => [p, {minutes:0,goals:0,assists:0,yellow:0,red:0}])),
+      keepers: Object.fromEntries(keepers.map(k => [k, {minutes:0,goalsConceded:0,cleanSheets:0}]))
+    });
+
+    const STORAGE_KEY = 'estudiantes_alcorcon_cadeteB_stats_v1';
+
+    let DB = load() || defaultData();
+
+    function load(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      }catch(e){return null}
+    }
+
+    function save(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
+      flash('Guardado en local');
+    }
+
+    document.getElementById('saveLocal').addEventListener('click', save);
+    document.getElementById('resetAll').addEventListener('click', ()=>{
+      if(!confirm('¿Restablecer todas las estadísticas a 0?')) return;
+      DB = defaultData(); renderAll(); save();
+    });
+
+    function flash(msg){
+      const el = document.createElement('div');
+      el.textContent = msg; el.style.position='fixed';el.style.right='18px';el.style.bottom='18px';el.style.padding='10px 12px';el.style.background='#111827';el.style.color='white';el.style.borderRadius='8px';el.style.boxShadow='0 6px 20px rgba(2,6,23,0.3)';
+      document.body.appendChild(el);
+      setTimeout(()=>el.remove(),1400);
+    }
+
+    function createCellBtn(label, onClick, title){
+      const b = document.createElement('button'); b.textContent = label; b.title = title || label; b.style.padding='4px 8px'; b.style.fontSize='13px'; b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function renderPlayers(){
+      const tbody = document.querySelector('#playersTable tbody'); tbody.innerHTML='';
+      for(const name of fieldPlayers){
+        const s = DB.players[name] || {minutes:0,goals:0,assists:0,yellow:0,red:0};
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${name}</td>
+          <td data-key="minutes">${s.minutes}</td>
+          <td data-key="goals">${s.goals}</td>
+          <td data-key="assists">${s.assists}</td>
+          <td data-key="yellow">${s.yellow}</td>
+          <td data-key="red">${s.red}</td>
+          <td class="actions"></td>`;
+        const actions = tr.querySelector('.actions');
+
+        // minutes +5 / -5
+        actions.appendChild(createCellBtn('+5m', ()=>{s.minutes+=5; updatePlayer(name,s)} , 'Sumar 5 minutos'));
+        actions.appendChild(createCellBtn('+1m', ()=>{s.minutes+=1; updatePlayer(name,s)} , 'Sumar 1 minuto'));
+        actions.appendChild(createCellBtn('-1m', ()=>{s.minutes=Math.max(0,s.minutes-1); updatePlayer(name,s)} , 'Restar 1 minuto'));
+        actions.appendChild(createCellBtn('G+', ()=>{s.goals+=1; updatePlayer(name,s)} , 'Añadir gol'));
+        actions.appendChild(createCellBtn('A+', ()=>{s.assists+=1; updatePlayer(name,s)} , 'Añadir asistencia'));
+        actions.appendChild(createCellBtn('YA', ()=>{s.yellow+=1; updatePlayer(name,s)} , 'Tarjeta amarilla'));
+        actions.appendChild(createCellBtn('RO', ()=>{s.red+=1; updatePlayer(name,s)} , 'Tarjeta roja'));
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderKeepers(){
+      const tbody = document.querySelector('#keepersTable tbody'); tbody.innerHTML='';
+      for(const name of keepers){
+        const s = DB.keepers[name] || {minutes:0,goalsConceded:0,cleanSheets:0};
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><span class="keeper-badge">PORTERO</span> ${name}</td>
+          <td data-key="minutes">${s.minutes}</td>
+          <td data-key="goalsConceded">${s.goalsConceded}</td>
+          <td data-key="cleanSheets">${s.cleanSheets}</td>
+          <td class="actions"></td>`;
+        const actions = tr.querySelector('.actions');
+        actions.appendChild(createCellBtn('+5m', ()=>{s.minutes+=5; updateKeeper(name,s)}));
+        actions.appendChild(createCellBtn('+1m', ()=>{s.minutes+=1; updateKeeper(name,s)}));
+        actions.appendChild(createCellBtn('-1m', ()=>{s.minutes=Math.max(0,s.minutes-1); updateKeeper(name,s)}));
+        actions.appendChild(createCellBtn('Enc+', ()=>{s.goalsConceded+=1; updateKeeper(name,s)} , 'Sumar gol encajado'));
+        actions.appendChild(createCellBtn('CS+', ()=>{s.cleanSheets+=1; updateKeeper(name,s)} , 'Sumar portería a 0'));
+        tbody.appendChild(tr);
+      }
+    }
+
+    function updatePlayer(name, state){
+      DB.players[name] = state; renderPlayers(); save();
+    }
+    function updateKeeper(name, state){
+      DB.keepers[name] = state; renderKeepers(); save();
+    }
+
+    function renderAll(){ renderPlayers(); renderKeepers(); }
+
+    // Export CSV
+    function exportCSV(){
+      const rows = [];
+      rows.push(['Tipo','Jugador','Minutos','Goles','Asistencias','Amarillas','Rojas','Goles encajados','Porterias a 0']);
+      for(const name of fieldPlayers){
+        const s = DB.players[name];
+        rows.push(['Campo',name,s.minutes,s.goals,s.assists,s.yellow,s.red,'','']);
+      }
+      for(const name of keepers){
+        const s = DB.keepers[name];
+        rows.push(['Portero',name,s.minutes,'','', '', '', s.goalsConceded, s.cleanSheets]);
+      }
+      const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'estadisticas_estudiantes_alcorcon_cadeteB.csv'; a.click();
+      URL.revokeObjectURL(url);
+      flash('CSV descargado');
+    }
+
+    document.getElementById('exportCsv').addEventListener('click', exportCSV);
+
+    // Inicializar
+    renderAll();
+
+    // Guardado automático cada 20 segundos (siempre en esta sesión)
+    let autoTimer = setInterval(()=>{ save(); },20000);
+
+  </script>
+</body>
+</html>
